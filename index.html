@@ -1721,7 +1721,7 @@ body.theme-white .diff-badge.behind{background:#fde8e8;color:#c0392b;}
       <div class="home-dot active" id="dot0"></div>
       <div class="home-dot" id="dot1"></div>
     </div>
-    <div class="home-title">LAPSE CORE<span style="font-size:8px;opacity:.45;margin-left:6px;letter-spacing:0;">v1013e</span></div>
+    <div class="home-title">LAPSE CORE<span style="font-size:8px;opacity:.45;margin-left:6px;letter-spacing:0;">v1013f</span></div>
     <div style="cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;" onclick="openSettingsOverlay()">
       <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="var(--txt2)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="14" cy="14" r="4"/>
@@ -3945,7 +3945,7 @@ function setFontScale(scale){ applyFontScale(scale); }
 /** 設定内ページ切り替え */
 function settingsNav(page){
   if(page==='restore') trashRenderPage();
-  if(page==='backup') { try{ _trashRefreshBadge(); lcErrLogRender(); }catch(e){} }
+  if(page==='backup') { try{ _trashRefreshBadge(); lcErrLogRender(); _lcRefreshLocalSize(); }catch(e){} }
   ['top','backup','account','restore'].forEach(p=>{
     const el=document.getElementById('settingsPage'+p.charAt(0).toUpperCase()+p.slice(1));
     if(el) el.style.display = (p===page?'':'none');
@@ -4932,7 +4932,7 @@ async function _lcUnregisterThisDevice(){
  *  行くようにするため）。ただしこれが実際に届くには、Firestoreのセキュリティルール側で
  *  「選手もactivityFeedへの書き込みを許可する」設定になっている必要がある（現状は監督のみ許可のため、
  *  ルール変更が別途必要）。失敗しても記録の保存自体には影響させない。 */
-// 【v1013e】記録のクラウドアップロードが終わってから通知を依頼する（受信側が通知を受けた時点で記録が届いている状態にする）。
+// 【v1013f】記録のクラウドアップロードが終わってから通知を依頼する（受信側が通知を受けた時点で記録が届いている状態にする）。
 // 保存直後は依頼を貯めておき、デバウンス同期（lcAccountSyncUp）の完了後にまとめて送る。
 let _lcPendingFeed=[];
 function _lcPostActivityFeed(recData){
@@ -4985,6 +4985,14 @@ function _lcNotifDiagSet(patch){
   try{ localStorage.setItem(_LC_NOTIF_DIAG_KEY, JSON.stringify({..._lcNotifDiagGet(), ...patch})); }catch(e){}
   try{ _lcRenderNotifDiag(); }catch(e){}
 }
+/** 【v1013f】保存を待たずに、いまの端末のデータ量（クラウドに送る内容の大きさ）を測って診断に出す */
+async function _lcRefreshLocalSize(){
+  try{
+    const bundle = await DataManager.exportAll();
+    const kb = Math.round(new Blob([JSON.stringify(bundle)]).size/1024);
+    _lcNotifDiagSet({localKB:kb, localKBAt:Date.now()});
+  }catch(e){}
+}
 function _lcRenderNotifDiag(){
   const el=document.getElementById('lcNotifDiag'); if(!el) return;
   const d=_lcNotifDiagGet();
@@ -4999,7 +5007,7 @@ function _lcRenderNotifDiag(){
   if(d.upAt) up = d.upOk ? `クラウドへの保存：${fmt(d.upAt)} 成功 ✓${d.upKB?'（'+d.upKB+'KB／上限約1000KB）':''}` : `クラウドへの保存：${fmt(d.upAt)} ✗ 失敗（${d.upCode||'unknown'}）${d.upKB?'（'+d.upKB+'KB／上限約1000KB）':''}`;
   let down='クラウドからの取得：まだ行っていません';
   if(d.downAt) down = d.downOk ? `クラウドからの取得：${fmt(d.downAt)} 成功 ✓（記録 +${d.downAdded||0}件）` : `クラウドからの取得：${fmt(d.downAt)} ✗ 失敗（${d.downCode||'unknown'}）`;
-  el.innerHTML=`<div>通知の許可：${perm}</div><div>${escHtml(tokenLine)}</div><div>${escHtml(post)}</div><div>${escHtml(up)}</div><div>${escHtml(down)}</div>`;
+  el.innerHTML=`<div>通知の許可：${perm}</div><div>${escHtml(tokenLine)}</div><div>${escHtml(post)}</div><div>${escHtml(up)}</div><div>${escHtml(down)}</div>${d.localKB?`<div>この端末のデータ量：${d.localKB}KB（クラウドの上限は約1000KB）${d.localKB>=900?' ⚠ 上限に近いです':''}</div>`:''}`;
 }
 /** 選手がクラウドアカウントを新規登録した際、この端末のBest一覧（選手台帳）にも反映する。
  *  同じ氏名の選手が既にいれば、その選手を上書き更新する（新規の重複行は作らない）。 */
@@ -6613,7 +6621,7 @@ function _lcErrLogText(){
   let a=[]; try{ a=JSON.parse(localStorage.getItem(_LC_ERRLOG_KEY)||'[]'); }catch(e){}
   return a.map(x=>{ const d=new Date(x.at); return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')} [${x.kind}] ${x.msg} (役割:${x.role||'-'} チーム:${x.team||'-'} ユーザー:${x.uid||'-'}) ${x.stack}`; }).join('\n');
 }
-/** 【v1013e】開発者に送るための状況まとめ（バージョン・ログイン状態・同期の成否・データ量）＋不具合の記録 */
+/** 【v1013f】開発者に送るための状況まとめ（バージョン・ログイン状態・同期の成否・データ量）＋不具合の記録 */
 function _lcSupportReportText(){
   const d=(typeof _lcNotifDiagGet==='function')?_lcNotifDiagGet():{};
   const fmt=t=>{ const x=new Date(t); return `${x.getMonth()+1}/${x.getDate()} ${String(x.getHours()).padStart(2,'0')}:${String(x.getMinutes()).padStart(2,'0')}`; };
@@ -6624,6 +6632,7 @@ function _lcSupportReportText(){
     `【状況】版:${ver||'-'} / ${who} / ${navigator.onLine?'オンライン':'オフライン'}`,
     `この端末の記録数:${(typeof savedRecords!=='undefined')?savedRecords.length:'-'}件`,
     d.upAt ? `クラウドへの保存:${fmt(d.upAt)} ${d.upOk?'成功':'失敗('+(d.upCode||'unknown')+')'}${d.upKB?' データ量'+d.upKB+'KB(上限約1000KB)':''}` : 'クラウドへの保存:未実施',
+    d.localKB ? `この端末のデータ量:${d.localKB}KB(クラウド上限約1000KB)` : 'この端末のデータ量:未測定',
     d.downAt ? `クラウドからの取得:${fmt(d.downAt)} ${d.downOk?'成功(記録+'+(d.downAdded||0)+'件)':'失敗('+(d.downCode||'unknown')+')'}` : 'クラウドからの取得:未実施'
   ];
   const log=_lcErrLogText();
@@ -12326,7 +12335,7 @@ function _getOrphanRecordIndices(){
 
 /** フォルダ詳細（folderDetail画面）：現在のフォルダ（curFolderIdx、-1なら未分類）の中身を表示 */
 let _curFolderDaySel=null; // フォルダ詳細画面で選択中の「○日目」（nullなら全部表示）
-/** 【v1013e】新しく保存した記録ほど上に出す。savedAt（保存時刻）を持つ記録を新しい順に先頭へ、
+/** 【v1013f】新しく保存した記録ほど上に出す。savedAt（保存時刻）を持つ記録を新しい順に先頭へ、
  *  savedAtが無い古い記録は元の並び順のまま、その後ろに並べる（安定ソート）。 */
 function _sortIdxNewestFirst(idxs){
   return idxs.map((i,pos)=>({i,pos,t:(savedRecords[i]&&savedRecords[i].savedAt)||0}))
@@ -14593,7 +14602,7 @@ function renderRecFolders(){
   // 見える件数（renderRecList側は↓と同じ条件でフィルタ済み）がズレて見えていた。
   // ここでも同じ条件でフィルタしてから数える。
   const _folderVisibleCount=f=>f.ids.filter(i=>i>=0 && i<savedRecords.length && !savedRecords[i].fromExcel).length;
-  // 【v1013e】最後に記録が保存された（またはフォルダが作られた）フォルダほど上に出す
+  // 【v1013f】最後に記録が保存された（またはフォルダが作られた）フォルダほど上に出す
   const _folderKey=f=>{
     let k=f.touchedAt||0;
     f.ids.forEach(i=>{ const r=savedRecords[i]; if(r && !r.fromExcel && (r.savedAt||0)>k) k=r.savedAt; });
@@ -17473,7 +17482,7 @@ function closeComingSoon(){
   // 再読み込みのたびに同じ記録が開き続けないよう、URLは先に消しておく
   history.replaceState(null, '', location.pathname + location.hash);
   window.addEventListener('load', function(){
-    // 【v1013e】通知の元になった記録は、送信側のアップロード完了前だと届いていないことがある。
+    // 【v1013f】通知の元になった記録は、送信側のアップロード完了前だと届いていないことがある。
     // 1回の固定待ちではなく、見つかるまで（最大約30秒）クラウドを取り直しながら探す。
     const delays=[1500,3000,5000,8000,12000,18000]; // 累積 約1.5s〜47s（取得は各回の間隔）
     let tried=0, done=false;
