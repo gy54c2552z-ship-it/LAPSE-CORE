@@ -1721,7 +1721,7 @@ body.theme-white .diff-badge.behind{background:#fde8e8;color:#c0392b;}
       <div class="home-dot active" id="dot0"></div>
       <div class="home-dot" id="dot1"></div>
     </div>
-    <div class="home-title">LAPSE CORE<span style="font-size:8px;opacity:.45;margin-left:6px;letter-spacing:0;">v1013f</span></div>
+    <div class="home-title">LAPSE CORE<span style="font-size:8px;opacity:.45;margin-left:6px;letter-spacing:0;">v1013h</span></div>
     <div style="cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;" onclick="openSettingsOverlay()">
       <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="var(--txt2)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="14" cy="14" r="4"/>
@@ -2452,6 +2452,18 @@ body.theme-white .diff-badge.behind{background:#fde8e8;color:#c0392b;}
           <div id="lcNotifMsg" style="padding:0 16px 6px;font-size:calc(12px * var(--fs-scale));color:var(--txt3);"></div>
           <div id="lcNotifDiag" style="padding:0 16px 10px;font-size:calc(12px * var(--fs-scale));line-height:1.7;color:var(--txt3);"></div>
         </div>
+
+        <div style="padding:16px 16px 4px;font-size:calc(14px * var(--fs-scale));font-weight:600;color:var(--txt);border-top:0.5px solid var(--border3,#eee);margin-top:6px;">🧹 古い記録の自動整理</div>
+        <div class="settings-option tgl-row">
+          <span>記録が上限を超えたら、古いものから自動で整理する</span>
+          <label class="tgl-switch"><input type="checkbox" switch id="apTglOn" onchange="apSetOn(this.checked)"><span class="tgl-slider"></span></label>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;padding:4px 16px 6px;font-size:calc(14px * var(--fs-scale));color:var(--txt);">
+          <span>上限</span>
+          <input type="number" id="apMaxInput" inputmode="numeric" min="500" max="20000" step="100" onchange="apSetMax(this.value)" style="width:110px;padding:8px 10px;border:none;border-radius:10px;background:var(--bg3);color:var(--txt);font-size:calc(15px * var(--fs-scale));">
+          <span>件（チーム全体）</span>
+        </div>
+        <div id="apInfo" style="padding:0 16px 14px;font-size:calc(12px * var(--fs-scale));line-height:1.6;color:var(--txt3);"></div>
 
         <div style="padding:16px 16px 4px;font-size:calc(14px * var(--fs-scale));font-weight:600;color:var(--txt);border-top:0.5px solid var(--border3,#eee);margin-top:6px;">🗑 削除したデータ</div>
         <div class="settings-option" onclick="settingsNav('restore')">
@@ -3945,7 +3957,7 @@ function setFontScale(scale){ applyFontScale(scale); }
 /** 設定内ページ切り替え */
 function settingsNav(page){
   if(page==='restore') trashRenderPage();
-  if(page==='backup') { try{ _trashRefreshBadge(); lcErrLogRender(); _lcRefreshLocalSize(); }catch(e){} }
+  if(page==='backup') { try{ _trashRefreshBadge(); lcErrLogRender(); _lcRefreshLocalSize(); apRender(); }catch(e){} }
   ['top','backup','account','restore'].forEach(p=>{
     const el=document.getElementById('settingsPage'+p.charAt(0).toUpperCase()+p.slice(1));
     if(el) el.style.display = (p===page?'':'none');
@@ -4932,7 +4944,7 @@ async function _lcUnregisterThisDevice(){
  *  行くようにするため）。ただしこれが実際に届くには、Firestoreのセキュリティルール側で
  *  「選手もactivityFeedへの書き込みを許可する」設定になっている必要がある（現状は監督のみ許可のため、
  *  ルール変更が別途必要）。失敗しても記録の保存自体には影響させない。 */
-// 【v1013f】記録のクラウドアップロードが終わってから通知を依頼する（受信側が通知を受けた時点で記録が届いている状態にする）。
+// 【v1013h】記録のクラウドアップロードが終わってから通知を依頼する（受信側が通知を受けた時点で記録が届いている状態にする）。
 // 保存直後は依頼を貯めておき、デバウンス同期（lcAccountSyncUp）の完了後にまとめて送る。
 let _lcPendingFeed=[];
 function _lcPostActivityFeed(recData){
@@ -4985,7 +4997,7 @@ function _lcNotifDiagSet(patch){
   try{ localStorage.setItem(_LC_NOTIF_DIAG_KEY, JSON.stringify({..._lcNotifDiagGet(), ...patch})); }catch(e){}
   try{ _lcRenderNotifDiag(); }catch(e){}
 }
-/** 【v1013f】保存を待たずに、いまの端末のデータ量（クラウドに送る内容の大きさ）を測って診断に出す */
+/** 【v1013h】保存を待たずに、いまの端末のデータ量（クラウドに送る内容の大きさ）を測って診断に出す */
 async function _lcRefreshLocalSize(){
   try{
     const bundle = await DataManager.exportAll();
@@ -5004,10 +5016,10 @@ function _lcRenderNotifDiag(){
   let tokenLine = `この端末の通知登録：${tokenTxt}`;
   if(d.tokenAt && d.tokenOk===false) tokenLine += `（✗ ${d.tokenMsg||'更新に失敗'}）`;
   let up='クラウドへの保存：まだ行っていません';
-  if(d.upAt) up = d.upOk ? `クラウドへの保存：${fmt(d.upAt)} 成功 ✓${d.upKB?'（'+d.upKB+'KB／上限約1000KB）':''}` : `クラウドへの保存：${fmt(d.upAt)} ✗ 失敗（${d.upCode||'unknown'}）${d.upKB?'（'+d.upKB+'KB／上限約1000KB）':''}`;
+  if(d.upAt) up = d.upOk ? `クラウドへの保存：${fmt(d.upAt)} 成功 ✓${d.upKB?'（'+d.upKB+'KB'+(d.upGzKB?'→圧縮後'+d.upGzKB+'KB':'／従来方式・上限約1000KB')+'）':''}` : `クラウドへの保存：${fmt(d.upAt)} ✗ 失敗（${d.upCode||'unknown'}）${d.upKB?'（'+d.upKB+'KB）':''}`;
   let down='クラウドからの取得：まだ行っていません';
   if(d.downAt) down = d.downOk ? `クラウドからの取得：${fmt(d.downAt)} 成功 ✓（記録 +${d.downAdded||0}件）` : `クラウドからの取得：${fmt(d.downAt)} ✗ 失敗（${d.downCode||'unknown'}）`;
-  el.innerHTML=`<div>通知の許可：${perm}</div><div>${escHtml(tokenLine)}</div><div>${escHtml(post)}</div><div>${escHtml(up)}</div><div>${escHtml(down)}</div>${d.localKB?`<div>この端末のデータ量：${d.localKB}KB（クラウドの上限は約1000KB）${d.localKB>=900?' ⚠ 上限に近いです':''}</div>`:''}`;
+  el.innerHTML=`<div>通知の許可：${perm}</div><div>${escHtml(tokenLine)}</div><div>${escHtml(post)}</div><div>${escHtml(up)}</div><div>${escHtml(down)}</div>${d.localKB?`<div>この端末のデータ量：${d.localKB}KB${d.upGzKB?'（保存時は圧縮して約'+d.upGzKB+'KB）':'（従来方式の上限は約1000KB）'}${(!d.upGzKB&&d.localKB>=900)?' ⚠ 上限に近いです':''}</div>`:''}`;
 }
 /** 選手がクラウドアカウントを新規登録した際、この端末のBest一覧（選手台帳）にも反映する。
  *  同じ氏名の選手が既にいれば、その選手を上書き更新する（新規の重複行は作らない）。 */
@@ -5785,6 +5797,65 @@ async function _lcToggleAthleteEditBest(checked){
  *  スーパーセットになった状態で上書きする）。これにより、選手の端末に無い他選手・監督のデータが
  *  上書きで消えてしまうことはない（_mergeBackupBundleIntoLocalStorageは既存データを消さない
  *  「合体」処理のため）。 */
+// ============================================================
+// 【v1013h】クラウドバックアップの保存方式（schema 2）
+// 従来は全データを1つのFirestoreドキュメント（上限約1MB）に入れていたため、記録が増えると保存に失敗していた。
+// 今は「gzip圧縮 → 約700KBごとに分割 → backup/chunk_<token>_<i> に保存 → 最後に backup/current へ目次を書く」。
+// ・読む側は schema 2（圧縮・分割）と従来形式（bundleを直接格納）の両方を読める。
+// ・目次（current）を最後に書くので、書き込み途中の半端なデータを他の端末が読むことはない。
+// ・圧縮機能が無い端末／圧縮・分割に失敗した時は、従来どおりの書き方にフォールバックする。
+// ・古い版のアプリは currentの bundle が空に見えるだけで、壊れはしない（新しい記録は届かないので全員の更新を推奨）。
+// ============================================================
+const _LC_CHUNK_BYTES = 700*1024;
+function _lcBackupColl(){ return firebase.firestore().collection('teams').doc(_lcTeamId()).collection('backup'); }
+async function _lcGzip(str){
+  const cs=new CompressionStream('gzip');
+  const w=cs.writable.getWriter(); w.write(new TextEncoder().encode(str)); w.close();
+  return new Uint8Array(await new Response(cs.readable).arrayBuffer());
+}
+async function _lcGunzip(u8){
+  const ds=new DecompressionStream('gzip');
+  const w=ds.writable.getWriter(); w.write(u8); w.close();
+  return new TextDecoder().decode(await new Response(ds.readable).arrayBuffer());
+}
+/** backup/current のデータ（doc.data()）から、取り込み用のbundleを取り出す（schema 2・従来形式の両対応） */
+async function _lcReadBackupBundle(data){
+  if(!data) return undefined;
+  if(data.schema!==2) return data.bundle;
+  const n=data.chunks||0, tok=data.token, coll=_lcBackupColl();
+  const docs=await Promise.all(Array.from({length:n},(_,i)=>coll.doc('chunk_'+tok+'_'+i).get()));
+  const parts=docs.map(d=>{ if(!d.exists) throw new Error('backup chunk missing'); return d.data().data.toUint8Array(); });
+  const total=parts.reduce((a,b)=>a+b.length,0);
+  const all=new Uint8Array(total); let off=0; parts.forEach(b=>{ all.set(b,off); off+=b.length; });
+  return JSON.parse(await _lcGunzip(all));
+}
+/** bundleをクラウドへ書く。戻り値：{gzKB} 圧縮して保存した場合の保存サイズ(KB)、従来形式なら0 */
+async function _lcWriteBackup(bundle, updatedAt){
+  const coll=_lcBackupColl();
+  const canGz = typeof CompressionStream!=='undefined' && typeof DecompressionStream!=='undefined'
+    && firebase.firestore.Blob && typeof firebase.firestore.Blob.fromUint8Array==='function';
+  if(canGz){
+    try{
+      const gz=await _lcGzip(JSON.stringify(bundle));
+      const token=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+      const n=Math.max(1,Math.ceil(gz.length/_LC_CHUNK_BYTES));
+      let prev=null; try{ const pd=await coll.doc('current').get(); if(pd.exists) prev=pd.data(); }catch(_){}
+      await Promise.all(Array.from({length:n},(_,i)=>coll.doc('chunk_'+token+'_'+i).set({
+        data: firebase.firestore.Blob.fromUint8Array(gz.slice(i*_LC_CHUNK_BYTES,(i+1)*_LC_CHUNK_BYTES)), i, token, updatedAt
+      })));
+      await coll.doc('current').set({ schema:2, token, chunks:n, updatedAt, bundle:{} }); // 目次は最後に書く
+      if(prev && prev.schema===2 && prev.token){ // 1つ前の世代の分割データを掃除（失敗しても動作には影響しない）
+        for(let i=0;i<(prev.chunks||0);i++) coll.doc('chunk_'+prev.token+'_'+i).delete().catch(()=>{});
+      }
+      return {gzKB:Math.round(gz.length/1024)};
+    }catch(e){
+      console.warn('[lc-account] 圧縮保存に失敗。従来の方式で保存します:', e);
+      try{ _lcErrLogAdd('gz-write', (e&&e.code?e.code+': ':'')+((e&&e.message)||e), e&&e.stack); }catch(_){}
+    }
+  }
+  await coll.doc('current').set({ bundle, updatedAt });
+  return {gzKB:0};
+}
 async function lcAccountSyncUp(silent){
   if(!_lcFirebaseReady() || !_lcUser){ if(!silent) showToast('ログインが必要です'); return false; }
   try{
@@ -5795,7 +5866,7 @@ async function lcAccountSyncUp(silent){
       if(preDoc.exists){
         const preData = preDoc.data();
         if(!_lcLastPulledUpdatedAt || !preData.updatedAt || preData.updatedAt>_lcLastPulledUpdatedAt){
-          await DataManager.importAll(_mergeBackupBundleIntoLocalStorage(preData.bundle));
+          await DataManager.importAll(_mergeBackupBundleIntoLocalStorage(await _lcReadBackupBundle(preData)));
           loadData();
           _lcLastPulledUpdatedAt = preData.updatedAt || null;
         }
@@ -5810,9 +5881,8 @@ async function lcAccountSyncUp(silent){
     }
     const updatedAt = new Date().toISOString();
     try{ _lcNotifDiagSet({upKB:Math.round(approxBytes/1024)}); }catch(_){}
-    await firebase.firestore().collection('teams').doc(_lcTeamId())
-      .collection('backup').doc('current')
-      .set({ bundle, updatedAt });
+    const _wr = await _lcWriteBackup(bundle, updatedAt);
+    try{ _lcNotifDiagSet({upGzKB:_wr.gzKB}); }catch(_){}
     _lcLastPulledUpdatedAt = updatedAt; // 今アップロードした内容＝この端末の内容なので、直後の自動確認で二重に取り込まないようにする
     _lcSetSyncedAtNow();
     try{ _lcNotifDiagSet({upAt:Date.now(), upOk:true, upCode:''}); }catch(_){}
@@ -5842,7 +5912,7 @@ async function lcAccountSyncDown(){
     if(!doc.exists){ showToast('クラウドにまだデータがありません'); return; }
     const data = doc.data();
     const _before = savedRecords.length;
-    await DataManager.importAll(_mergeBackupBundleIntoLocalStorage(data.bundle));
+    await DataManager.importAll(_mergeBackupBundleIntoLocalStorage(await _lcReadBackupBundle(data)));
     _lcLastPulledUpdatedAt = data.updatedAt || null;
     _lcSetSyncedAtNow();
     try{ loadData(); _lcNotifDiagSet({downAt:Date.now(), downOk:true, downAdded:Math.max(0,savedRecords.length-_before)}); }catch(_){}
@@ -5904,7 +5974,7 @@ async function _lcAutoPullOnScreenOpen(rerenderFn){
     const data = doc.data();
     if(_lcLastPulledUpdatedAt && data.updatedAt && data.updatedAt<=_lcLastPulledUpdatedAt) return false; // 前回取得分と同じ・古ければ何もしない
     const before = savedRecords.length;
-    await DataManager.importAll(_mergeBackupBundleIntoLocalStorage(data.bundle));
+    await DataManager.importAll(_mergeBackupBundleIntoLocalStorage(await _lcReadBackupBundle(data)));
     loadData(); // savedRecords/foldersなどメモリ上の状態を、更新後のlocalStorageから読み直す
     _lcLastPulledUpdatedAt = data.updatedAt || null;
     _lcSetSyncedAtNow();
@@ -6324,7 +6394,7 @@ async function _lcAutoSyncOnLogin(){
       .collection('backup').doc('current').get();
     if(doc.exists){
       const data = doc.data();
-      await DataManager.importAll(_mergeBackupBundleIntoLocalStorage(data.bundle));
+      await DataManager.importAll(_mergeBackupBundleIntoLocalStorage(await _lcReadBackupBundle(data)));
       _lcLastPulledUpdatedAt = data.updatedAt || null;
       _lcSetSyncedAtNow();
       showToast('クラウドのデータをこの端末に反映しました');
@@ -6621,7 +6691,7 @@ function _lcErrLogText(){
   let a=[]; try{ a=JSON.parse(localStorage.getItem(_LC_ERRLOG_KEY)||'[]'); }catch(e){}
   return a.map(x=>{ const d=new Date(x.at); return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')} [${x.kind}] ${x.msg} (役割:${x.role||'-'} チーム:${x.team||'-'} ユーザー:${x.uid||'-'}) ${x.stack}`; }).join('\n');
 }
-/** 【v1013f】開発者に送るための状況まとめ（バージョン・ログイン状態・同期の成否・データ量）＋不具合の記録 */
+/** 【v1013h】開発者に送るための状況まとめ（バージョン・ログイン状態・同期の成否・データ量）＋不具合の記録 */
 function _lcSupportReportText(){
   const d=(typeof _lcNotifDiagGet==='function')?_lcNotifDiagGet():{};
   const fmt=t=>{ const x=new Date(t); return `${x.getMonth()+1}/${x.getDate()} ${String(x.getHours()).padStart(2,'0')}:${String(x.getMinutes()).padStart(2,'0')}`; };
@@ -6631,8 +6701,8 @@ function _lcSupportReportText(){
   const lines=[
     `【状況】版:${ver||'-'} / ${who} / ${navigator.onLine?'オンライン':'オフライン'}`,
     `この端末の記録数:${(typeof savedRecords!=='undefined')?savedRecords.length:'-'}件`,
-    d.upAt ? `クラウドへの保存:${fmt(d.upAt)} ${d.upOk?'成功':'失敗('+(d.upCode||'unknown')+')'}${d.upKB?' データ量'+d.upKB+'KB(上限約1000KB)':''}` : 'クラウドへの保存:未実施',
-    d.localKB ? `この端末のデータ量:${d.localKB}KB(クラウド上限約1000KB)` : 'この端末のデータ量:未測定',
+    d.upAt ? `クラウドへの保存:${fmt(d.upAt)} ${d.upOk?'成功':'失敗('+(d.upCode||'unknown')+')'}${d.upKB?' データ量'+d.upKB+'KB'+(d.upGzKB?'→圧縮後'+d.upGzKB+'KB':'(従来方式・上限約1000KB)'):''}` : 'クラウドへの保存:未実施',
+    d.localKB ? `この端末のデータ量:${d.localKB}KB` : 'この端末のデータ量:未測定',
     d.downAt ? `クラウドからの取得:${fmt(d.downAt)} ${d.downOk?'成功(記録+'+(d.downAdded||0)+'件)':'失敗('+(d.downCode||'unknown')+')'}` : 'クラウドからの取得:未実施'
   ];
   const log=_lcErrLogText();
@@ -12185,6 +12255,7 @@ function _saveReportImpl(){
   const c=formData.comp||'';
   _clearTimerPlayer(); // 保存が完了したらタイマーのPlayer設定は残さずクリアする
   _buildAndSaveRecordFromCurrentState();
+  apSchedule(1500);
   _lcAutoSyncUpDebounced();
 
   // スタートリスト大会詳細の「＋」から手動入力していた場合: 計時間隔を
@@ -12259,6 +12330,7 @@ function saveReportMulti(){
   _leMultiSaving = false;
   if(!results.length){ showToast(curLang==='ja'?'ラップがありません':'No laps recorded'); return; }
   showToast(results.length+'件保存しました');
+  apSchedule(1500);
   _lcAutoSyncUpDebounced();
   const finalComp = results[0].comp||'';
   const folderIdx = finalComp ? folders.findIndex(f=>f.name===finalComp) : -1;
@@ -12335,7 +12407,7 @@ function _getOrphanRecordIndices(){
 
 /** フォルダ詳細（folderDetail画面）：現在のフォルダ（curFolderIdx、-1なら未分類）の中身を表示 */
 let _curFolderDaySel=null; // フォルダ詳細画面で選択中の「○日目」（nullなら全部表示）
-/** 【v1013f】新しく保存した記録ほど上に出す。savedAt（保存時刻）を持つ記録を新しい順に先頭へ、
+/** 【v1013h】新しく保存した記録ほど上に出す。savedAt（保存時刻）を持つ記録を新しい順に先頭へ、
  *  savedAtが無い古い記録は元の並び順のまま、その後ろに並べる（安定ソート）。 */
 function _sortIdxNewestFirst(idxs){
   return idxs.map((i,pos)=>({i,pos,t:(savedRecords[i]&&savedRecords[i].savedAt)||0}))
@@ -12466,6 +12538,94 @@ function _deleteRecordPreservingBest(idx){
     savedRecords.splice(idx,1);
     _removeRecordIndexFromFolders(idx);
   }
+}
+// ============================================================
+// 【v1013h】古い記録の自動整理
+// ・記録一覧に表示される記録（Excel由来の非表示分は数えない）が上限を超えたら、保存日時（無ければ記録の日付）が古い順に削除する。
+// ・♥お気に入りの記録と、選手×種目×水路の現在のベスト記録は削除しない（その分だけ上限を超えることがある）。
+// ・削除は通常の削除と同じ仕組み（「データの復元」に1回分として退避・他の端末へは削除履歴で伝わる）。
+// ・設定（ON/OFF・上限）は localStorage に保存され、クラウド同期でチームに共有される。
+// ============================================================
+const _AP_KEY='lapsecore_auto_prune';
+const _AP_DEFAULT={on:true,max:3000};
+function apGet(){
+  try{ const o=JSON.parse(localStorage.getItem(_AP_KEY)||'null'); if(o) return {on:o.on!==false, max:Math.max(500,Math.min(20000,parseInt(o.max,10)||_AP_DEFAULT.max))}; }catch(e){}
+  return {..._AP_DEFAULT};
+}
+function apSave(o){ try{ localStorage.setItem(_AP_KEY,JSON.stringify(o)); }catch(e){} }
+function _apRecTime(r){
+  if(r && r.savedAt) return r.savedAt;
+  const t = r && r.date ? Date.parse(String(r.date).replace(/\./g,'-').replace(/\//g,'-')) : NaN;
+  return isNaN(t) ? 0 : t;
+}
+/** 整理の対象になる記録のインデックスを、削除する順（古い順）に返す。上限以内なら空配列。 */
+function apPlan(max){
+  const visible=[]; savedRecords.forEach((r,i)=>{ if(r && !r.fromExcel) visible.push(i); });
+  const over=visible.length-max;
+  if(over<=0) return [];
+  const cand=visible.filter(i=>!savedRecords[i].fav)
+    .sort((a,b)=>(_apRecTime(savedRecords[a])-_apRecTime(savedRecords[b])) || (b-a)); // 同時刻は配列の後ろ（＝古く保存された方）から
+  const out=[];
+  for(const i of cand){
+    if(out.length>=over) break;
+    let isBest=false; try{ isBest=_isBestRecord(i); }catch(e){}
+    if(!isBest) out.push(i);
+  }
+  return out;
+}
+let _apRunning=false;
+function autoPruneRecords(){
+  if(_apRunning) return 0;
+  const cfg=apGet(); if(!cfg.on) return 0;
+  _apRunning=true;
+  try{
+    const plan=apPlan(cfg.max);
+    if(!plan.length) return 0;
+    trashBegin(`古い記録の自動整理（${plan.length}件）`);
+    plan.slice().sort((a,b)=>b-a).forEach(i=>{ _deleteRecordPreservingBest(i); });
+    saveData(); trashEnd();
+    try{ _lcAutoSyncUpDebounced(); }catch(e){}
+    try{ if(typeof renderRecFolders==='function' && document.getElementById('recFolderList')) renderRecFolders(); }catch(e){}
+    showToast(`古い記録${plan.length}件を整理しました（お気に入り・ベストは残しています）`);
+    return plan.length;
+  }catch(e){
+    console.warn('[auto-prune] error:', e);
+    try{ _lcErrLogAdd('auto-prune', (e&&e.message)||e, e&&e.stack); }catch(_){}
+    return 0;
+  }finally{ _apRunning=false; }
+}
+/** 記録の詳細・編集画面を開いている間は、記録の並び（インデックス）が変わらないよう整理を待つ */
+let _apTries=0;
+function apSchedule(delay){
+  setTimeout(function tick(){
+    const el=document.querySelector('.screen.active'); const id=el?el.id:'';
+    if(/detail|edit|report/i.test(id) && _apTries<12){ _apTries++; setTimeout(tick,5000); return; }
+    _apTries=0; autoPruneRecords();
+  }, delay||800);
+}
+window.addEventListener('load',()=>apSchedule(6000)); // アプリを開いた時にも1回確認する
+function apRender(){
+  const cfg=apGet();
+  const tg=document.getElementById('apTglOn'); if(tg) tg.checked=cfg.on;
+  const inp=document.getElementById('apMaxInput'); if(inp && document.activeElement!==inp) inp.value=cfg.max;
+  const info=document.getElementById('apInfo'); if(!info) return;
+  const visible=savedRecords.filter(r=>r&&!r.fromExcel).length;
+  const next=cfg.on ? apPlan(cfg.max).length : 0;
+  info.textContent = `いま ${visible}件。` + (cfg.on
+    ? (next>0 ? `次に整理されるのは ${next}件（お気に入り・ベスト以外の古いもの）です。` : '上限以内なので、整理は行われません。')
+    : '自動整理はOFFです。') + ' ♥お気に入りと各選手のベスト記録は消えません。削除した記録は「データの復元」で直近3回分・1週間以内なら戻せます。';
+}
+function apSetOn(on){ const c=apGet(); c.on=!!on; apSave(c); apRender(); if(on) autoPruneRecords(); try{ _lcAutoSyncUpDebounced(); }catch(e){} }
+function apSetMax(v){
+  const n=parseInt(v,10);
+  if(!n || n<500 || n>20000){ showToast('上限は500〜20000件の間で入力してください'); apRender(); return; }
+  const c=apGet(); c.max=n; apSave(c); apRender();
+  const would=apPlan(n).length;
+  if(c.on && would>0){
+    if(confirm(`上限を${n}件にすると、古い記録${would}件が整理されます（お気に入り・ベストは残ります）。よろしいですか？`)) autoPruneRecords();
+    else apRender();
+  }
+  try{ _lcAutoSyncUpDebounced(); }catch(e){}
 }
 function doMultiDelete(){
   if(recSelSet.size===0)return;
@@ -14602,7 +14762,7 @@ function renderRecFolders(){
   // 見える件数（renderRecList側は↓と同じ条件でフィルタ済み）がズレて見えていた。
   // ここでも同じ条件でフィルタしてから数える。
   const _folderVisibleCount=f=>f.ids.filter(i=>i>=0 && i<savedRecords.length && !savedRecords[i].fromExcel).length;
-  // 【v1013f】最後に記録が保存された（またはフォルダが作られた）フォルダほど上に出す
+  // 【v1013h】最後に記録が保存された（またはフォルダが作られた）フォルダほど上に出す
   const _folderKey=f=>{
     let k=f.touchedAt||0;
     f.ids.forEach(i=>{ const r=savedRecords[i]; if(r && !r.fromExcel && (r.savedAt||0)>k) k=r.savedAt; });
@@ -17482,7 +17642,7 @@ function closeComingSoon(){
   // 再読み込みのたびに同じ記録が開き続けないよう、URLは先に消しておく
   history.replaceState(null, '', location.pathname + location.hash);
   window.addEventListener('load', function(){
-    // 【v1013f】通知の元になった記録は、送信側のアップロード完了前だと届いていないことがある。
+    // 【v1013h】通知の元になった記録は、送信側のアップロード完了前だと届いていないことがある。
     // 1回の固定待ちではなく、見つかるまで（最大約30秒）クラウドを取り直しながら探す。
     const delays=[1500,3000,5000,8000,12000,18000]; // 累積 約1.5s〜47s（取得は各回の間隔）
     let tried=0, done=false;
